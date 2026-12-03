@@ -1,0 +1,209 @@
+{
+  "salon": [],
+  "takeaway": [
+    {
+      "id": "pizzas",
+      "name": "Pizzas",
+      "products": [
+        {
+          "id": 4001,
+          "name": "Pizza Muzzarella",
+          "description": "Salsa de tomate, muzzarella y aceitunas.",
+          "price": 9000,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 9000
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 14000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4002,
+          "name": "Pizza Pepperoni",
+          "description": "Muzzarella, pepperoni y un toque de orégano.",
+          "price": 11000,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 11000
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 17000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4003,
+          "name": "Pizza Jamón crudo",
+          "description": "Muzzarella, jamón crudo y aceite de oliva.",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 12000
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 19000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4004,
+          "name": "Pizza Rúcula y queso",
+          "description": "Muzzarella, rúcula fresca y queso rallado.",
+          "price": 11500,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 11500
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 18000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4005,
+          "name": "Pizza Hongos",
+          "description": "Muzzarella, champiñones salteados y ciboulette.",
+          "price": 11500,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 11500
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 18000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4006,
+          "name": "Pizza Verduras",
+          "description": "Morrón, cebolla, aceitunas negras y muzzarella.",
+          "price": 10000,
+          "sizes": [
+            {
+              "id": "chica",
+              "label": "Chica",
+              "price": 10000
+            },
+            {
+              "id": "grande",
+              "label": "Grande",
+              "price": 16000
+            }
+          ],
+          "image": null
+        }
+      ]
+    },
+    {
+      "id": "cuadradas",
+      "name": "Cuadradas",
+      "products": [
+        {
+          "id": 4101,
+          "name": "Cuadrada Muzzarella",
+          "description": "Masa gruesa y crocante en los bordes, salsa y muzzarella.",
+          "price": 13000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Tamaño único",
+              "price": 13000
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4102,
+          "name": "Cuadrada Napolitana",
+          "description": "Tomate en rodajas, ajo, muzzarella y orégano.",
+          "price": 14500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Tamaño único",
+              "price": 14500
+            }
+          ],
+          "image": null
+        }
+      ]
+    },
+    {
+      "id": "bebidas",
+      "name": "Bebidas",
+      "products": [
+        {
+          "id": 4201,
+          "name": "Gaseosa 1,5 L",
+          "description": "Línea cola, lima limón o naranja.",
+          "price": 4500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "1,5 L",
+              "price": 4500
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4202,
+          "name": "Cerveza artesanal",
+          "description": "Rubia, lata de 473 cc bien fría.",
+          "price": 5500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "473 cc",
+              "price": 5500
+            }
+          ],
+          "image": null
+        },
+        {
+          "id": 4203,
+          "name": "Agua mineral",
+          "description": "Sin gas.",
+          "price": 2500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "500 cc",
+              "price": 2500
+            }
+          ],
+          "image": null
+        }
+      ]
+    }
+  ],
+  "rating": null,
+  "reviews": []
+}
