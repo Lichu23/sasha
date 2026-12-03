@@ -86,6 +86,11 @@ await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, 
 await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await page.evaluateOnNewDocument(installClock);
 await page.evaluateOnNewDocument(marker);
+// Hide the Next.js dev badge ("Insight") so it never shows in the video.
+await page.evaluateOnNewDocument(() => {
+  const hide = () => { const s = document.createElement("style"); s.textContent = "nextjs-portal{display:none!important}"; document.documentElement.append(s); };
+  if (document.documentElement) hide(); else document.addEventListener("DOMContentLoaded", hide, { once: true });
+});
 
 let rec = null;
 function startRecorder(name) {
