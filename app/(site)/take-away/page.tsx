@@ -29,7 +29,7 @@ export default function TakeawayPage() {
       {leadTimeLabel ? <TakeawayNotice /> : null}
 
       {/* The notice already explains how ordering works; the header only keeps the key date. */}
-      <header className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
+      <header className="mx-auto max-w-6xl px-4 pt-4 sm:px-6 sm:pt-10">
         <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">{shop.orders.title}</h1>
         {leadTimeLabel ? (
           <p className="mt-3 flex items-start gap-2 text-muted">
