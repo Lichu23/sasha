@@ -1,0 +1,299 @@
+{
+  "salon": [],
+  "takeaway": [
+    {
+      "id": "helados",
+      "name": "Helados",
+      "products": [
+        {
+          "id": 5001,
+          "name": "Helado",
+          "description": "Artesanal, con los gustos que elijas.",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "250g",
+              "label": "1/4 kg",
+              "price": 12000,
+              "maxFlavors": 3,
+              "image": "/shops/los-amores/helado-chico.jpg"
+            },
+            {
+              "id": "500g",
+              "label": "1/2 kg",
+              "price": 18000,
+              "maxFlavors": 3,
+              "image": "/shops/los-amores/helado-chico.jpg"
+            },
+            {
+              "id": "1kg",
+              "label": "1 kg",
+              "price": 30000,
+              "maxFlavors": 4,
+              "image": "/shops/los-amores/helado-1kg.jpg"
+            },
+            {
+              "id": "2kg",
+              "label": "2 kg promo",
+              "price": 54000,
+              "maxFlavors": 8,
+              "image": "/shops/los-amores/helado-2kg.jpg"
+            }
+          ],
+          "image": "/shops/los-amores/helado-1kg.jpg",
+          "flavorList": "clasicos",
+          "variantLabel": "Clásico",
+          "sectionNote": "Disponible sin TACC"
+        },
+        {
+          "id": 5002,
+          "name": "Helado sin TACC",
+          "description": "Libre de gluten, con los gustos que elijas.",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "250g",
+              "label": "1/4 kg",
+              "price": 12000,
+              "maxFlavors": 3,
+              "image": "/shops/los-amores/helado-chico.jpg"
+            },
+            {
+              "id": "500g",
+              "label": "1/2 kg",
+              "price": 18000,
+              "maxFlavors": 3,
+              "image": "/shops/los-amores/helado-chico.jpg"
+            },
+            {
+              "id": "1kg",
+              "label": "1 kg",
+              "price": 30000,
+              "maxFlavors": 4,
+              "image": "/shops/los-amores/helado-1kg.jpg"
+            },
+            {
+              "id": "2kg",
+              "label": "2 kg promo",
+              "price": 54000,
+              "maxFlavors": 8,
+              "image": "/shops/los-amores/helado-2kg.jpg"
+            }
+          ],
+          "image": "/shops/los-amores/helado-2kg.jpg",
+          "flavorList": "sinTacc",
+          "variantOf": 5001,
+          "variantLabel": "Sin TACC"
+        }
+      ]
+    },
+    {
+      "id": "batidos",
+      "name": "Batidos",
+      "products": [
+        {
+          "id": 5011,
+          "name": "Batido de agua",
+          "description": "",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 12000
+            }
+          ],
+          "image": "/shops/los-amores/batido.jpg"
+        },
+        {
+          "id": 5012,
+          "name": "Batido de crema",
+          "description": "",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 12000
+            }
+          ],
+          "image": "/shops/los-amores/batido.jpg"
+        },
+        {
+          "id": 5013,
+          "name": "Batido vegano",
+          "description": "",
+          "price": 12000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 12000
+            }
+          ],
+          "image": "/shops/los-amores/batido-vegano.jpg"
+        }
+      ]
+    },
+    {
+      "id": "postres",
+      "name": "Postres",
+      "products": [
+        {
+          "id": 5021,
+          "name": "Torta Frutos del Bosque",
+          "description": "Pionono de vainilla, helado de frutos del bosque y chantilly.",
+          "price": 50000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 50000
+            }
+          ],
+          "image": "/shops/los-amores/torta.jpg"
+        },
+        {
+          "id": 5022,
+          "name": "Frambuesa con doble chocolate",
+          "description": "GIO: frambuesas con doble chocolate, en pote.",
+          "price": 11000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 11000
+            }
+          ],
+          "image": "/shops/los-amores/bombon.jpg"
+        }
+      ]
+    },
+    {
+      "id": "cafeteria",
+      "name": "Cafetería",
+      "products": [
+        {
+          "id": 5031,
+          "name": "Café",
+          "description": "",
+          "price": 5000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 5000
+            }
+          ],
+          "image": "/shops/los-amores/cafe.jpg"
+        },
+        {
+          "id": 5032,
+          "name": "Cortado",
+          "description": "",
+          "price": 6000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 6000
+            }
+          ],
+          "image": "/shops/los-amores/cafe.jpg"
+        },
+        {
+          "id": 5033,
+          "name": "Café con leche",
+          "description": "",
+          "price": 6000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 6000
+            }
+          ],
+          "image": "/shops/los-amores/cafe.jpg"
+        },
+        {
+          "id": 5034,
+          "name": "Cappuccino",
+          "description": "",
+          "price": 7500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 7500
+            }
+          ],
+          "image": "/shops/los-amores/cafe.jpg"
+        },
+        {
+          "id": 5035,
+          "name": "Submarino",
+          "description": "",
+          "price": 7500,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 7500
+            }
+          ],
+          "image": "/shops/los-amores/cafe.svg"
+        },
+        {
+          "id": 5036,
+          "name": "Affogato",
+          "description": "",
+          "price": 8000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 8000
+            }
+          ],
+          "image": "/shops/los-amores/cafe.svg"
+        }
+      ]
+    },
+    {
+      "id": "extras",
+      "name": "Extras",
+      "products": [
+        {
+          "id": 5041,
+          "name": "Cucuruchos x3",
+          "description": "Vacíos.",
+          "price": 3000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 3000
+            }
+          ],
+          "image": "/shops/los-amores/cucurucho.svg"
+        },
+        {
+          "id": 5042,
+          "name": "Cucuruchos x6",
+          "description": "Vacíos.",
+          "price": 5000,
+          "sizes": [
+            {
+              "id": "unica",
+              "label": "Única",
+              "price": 5000
+            }
+          ],
+          "image": "/shops/los-amores/cucurucho.svg"
+        }
+      ]
+    }
+  ],
+  "rating": null,
+  "reviews": []
+}
