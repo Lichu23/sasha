@@ -23,8 +23,8 @@ export function shiftsOn(weekday: number): readonly Shift[] {
 
 export const isClosedDay = (weekday: number) => shiftsOn(weekday).length === 0;
 
-// 8 → "8", 7.5 → "7:30".
-const formatHour = (hour: number) => (Number.isInteger(hour) ? String(hour) : `${Math.floor(hour)}:30`);
+// 8 → "8", 7.5 → "7:30", 24 (midnight) → "00".
+const formatHour = (hour: number) => (hour === 24 ? "00" : Number.isInteger(hour) ? String(hour) : `${Math.floor(hour)}:30`);
 
 // "8 a 20 hs", or "8 a 13 y 16 a 21 hs" for split hours.
 const formatHours = (shifts: readonly Shift[]) => `${shifts.map(([opens, closes]) => `${formatHour(opens)} a ${formatHour(closes)}`).join(" y ")} hs`;
@@ -63,6 +63,13 @@ export const scheduleRuns = (() => {
     if (last && previous?.hours === d.hours) last.to = d.day;
     else runs.push({ from: d.day, to: d.day, hours: d.hours });
   }
+  // The week wraps: a run ending on Sunday joins Monday's when the hours match ("Domingo a jueves").
+  const first = runs[0];
+  const last = runs.at(-1);
+  if (runs.length > 1 && last && first.from === "Lunes" && last.to === "Domingo" && first.hours === last.hours) {
+    first.from = last.from;
+    runs.pop();
+  }
   if (runs.length === 1 && runs[0].from === "Lunes" && runs[0].to === "Domingo") return [{ days: "Todos los días", hours: runs[0].hours }];
   return runs.map((r) => ({
     days: r.from === r.to ? r.from : `${r.from} ${nextDay(r.from) === r.to ? "y" : "a"} ${r.to.toLowerCase()}`,
@@ -73,7 +80,7 @@ export const scheduleRuns = (() => {
 // "Sábado y domingo" rather than "Sábado a domingo" for two days in a row.
 function nextDay(day: string) {
   const i = weekSchedule.findIndex((d) => d.day === day);
-  return weekSchedule[i + 1]?.day;
+  return weekSchedule[(i + 1) % weekSchedule.length]?.day;
 }
 
 function joinList(items: string[], conjunction = "y") {
