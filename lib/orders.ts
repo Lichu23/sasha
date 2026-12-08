@@ -31,6 +31,8 @@ export type Order = {
    * details with the customer on WhatsApp, edits the order here and confirms it. Mercado Pago shops: pendiente → completado.
    */
   status: "pendiente" | "completado" | "consulta" | "confirmado" | "cancelado";
+  /** Mercado Pago orders: the staff began preparing it, so it is no longer new. */
+  started?: boolean;
   /** The shop changed what the customer asked for (items, pickup time). */
   modified?: boolean;
   /** What the customer asked for, kept the first time the shop edits the order. */
@@ -106,6 +108,9 @@ export const orderActions = {
   },
   setStatus(ref: string, status: Order["status"]) {
     store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, status } : o)));
+  },
+  start(ref: string) {
+    store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, started: true } : o)));
   },
   addMessage(ref: string, message: ChatMessage) {
     store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, messages: [...(o.messages ?? []), message] } : o)));
