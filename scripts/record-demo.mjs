@@ -311,7 +311,7 @@ await load(`${BASE}/admin?nuevo=${ref}`);
 await hold(500);
 startRecorder("part2");
 await hold(3400);
-await tap(await find("#fresh-title ~ * label", "Marcar entregado")); await hold(1800);
+await tap(await find("#fresh-title ~ * button", "Marcar entregado")); await hold(1800);
 await glide(700, 1800); await hold(1400);
 await glide(0, 900); await hold(400);
 await tap("header nav a[href='/admin/ventas']");

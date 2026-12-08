@@ -1,10 +1,9 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
-import { Checkbox } from "@base-ui/react/checkbox";
 import { Input } from "@base-ui/react/input";
 import { AlertIcon, CalendarIcon, CheckIcon, PinIcon, WhatsappIcon } from "@/components/icons";
 import { DateTimeSheet } from "@/components/ui/date-sheet";
@@ -36,6 +35,10 @@ const inFilter = (o: Order, filter: Filter) => filter === "todos" || o.status ==
 const isUpcoming = (filter: Filter) => filter === "pendiente" || filter === "consulta" || filter === "confirmado";
 
 const MAX_DELIVERED = 40;
+const UNDO_MS = 5000;
+
+/** An order just marked as delivered, with the status to go back to. */
+type Delivered = { ref: string; previous: Order["status"] };
 
 /** Reads ?nuevo=REF (the order just placed in the store) and pins it at the top. */
 export function OrdersBoardFromUrl() {
@@ -50,6 +53,13 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
   const [query, setQuery] = useState("");
   const [dateFilter, setDateFilter] = useState<number | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // The card leaves the list as soon as it is delivered, so the way back lives up here for a few seconds.
+  const [delivered, setDelivered] = useState<Delivered | null>(null);
+  useEffect(() => {
+    if (!delivered) return;
+    const timer = setTimeout(() => setDelivered(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [delivered]);
   const search = useDeferredValue(query.trim().toLowerCase());
 
   const view = useMemo(() => {
@@ -121,7 +131,7 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
             Recién llegado de la tienda
           </h2>
           <div className="rounded-3xl ring-2 ring-brand">
-            <OrderCard order={view.fresh} now={now!} />
+            <OrderCard order={view.fresh} now={now!} onDelivered={setDelivered} />
           </div>
         </section>
       ) : null}
@@ -180,7 +190,7 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: 40, transition: { duration: 0.25 } }}
                     >
-                      <OrderCard order={order} now={now!} />
+                      <OrderCard order={order} now={now!} onDelivered={setDelivered} />
                     </m.li>
                   ))}
                 </AnimatePresence>
@@ -189,6 +199,34 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
           ))}
         </div>
       )}
+
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-sm">
+        <AnimatePresence>
+          {delivered ? (
+            <m.div
+              key={delivered.ref}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-sm text-cream shadow-2xl shadow-ink/30"
+            >
+              <span className="flex items-center gap-2">
+                <CheckIcon width={18} height={18} className="text-emerald-400" /> Entregado
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  orderActions.setStatus(delivered.ref, delivered.previous);
+                  setDelivered(null);
+                }}
+                className="min-h-11 rounded-full bg-cream px-4 font-semibold text-ink [touch-action:manipulation] active:scale-[0.97]"
+              >
+                Deshacer
+              </button>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
       {view ? (
         <DateTimeSheet
@@ -369,7 +407,7 @@ function Editor({ order, now, onDone }: { order: Order; now: number; onDone: () 
   );
 }
 
-function OrderCard({ order, now }: { order: Order; now: number }) {
+function OrderCard({ order, now, onDelivered }: { order: Order; now: number; onDelivered: (delivered: Delivered | null) => void }) {
   const done = order.status === "completado";
   const isNew = !order.sample || now - order.createdAt < 24 * 60 * 60 * 1000;
   const firstName = order.name.split(" ")[0];
@@ -381,6 +419,11 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
   const chatClass =
     "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 ring-line transition-colors hover:bg-cream sm:w-auto";
   const canDeliver = !isConsulta || order.status === "confirmado" || done;
+
+  const toggleDelivered = () => {
+    orderActions.setStatus(order.ref, done ? (isConsulta ? "confirmado" : "pendiente") : "completado");
+    onDelivered(done ? null : { ref: order.ref, previous: order.status });
+  };
 
   return (
     <article
@@ -454,7 +497,19 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
 
       {isConsulta && order.status === "consulta" ? <ConsultaActions order={order} now={now} /> : null}
 
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-between">
+        {canDeliver ? (
+          <button
+            type="button"
+            aria-pressed={done}
+            onClick={toggleDelivered}
+            className={`inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 font-semibold transition-[background-color,transform] select-none [touch-action:manipulation] active:scale-[0.98] motion-reduce:active:scale-100 sm:w-auto ${
+              done ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-brand text-white hover:bg-brand-ink"
+            }`}
+          >
+            <CheckIcon width={18} height={18} /> {done ? "Entregado" : "Marcar entregado"}
+          </button>
+        ) : null}
         {order.phone ? (
           simulatedWhatsapp ? (
             <Link
@@ -470,22 +525,6 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
               <WhatsappIcon width={18} height={18} /> {chatLabel}
             </a>
           )
-        ) : (
-          <span />
-        )}
-        {canDeliver ? (
-          <label className="inline-flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-full py-1 pr-1 pl-4 text-sm font-semibold select-none sm:justify-end">
-            {done ? "Entregado" : "Marcar entregado"}
-            <Checkbox.Root
-              checked={done}
-              onCheckedChange={(checked) => orderActions.setStatus(order.ref, checked ? "completado" : isConsulta ? "confirmado" : "pendiente")}
-              className="grid size-9 place-items-center rounded-full bg-paper ring-2 ring-line transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-checked:bg-emerald-600 data-checked:text-white data-checked:ring-emerald-600"
-            >
-              <Checkbox.Indicator>
-                <CheckIcon width={18} height={18} />
-              </Checkbox.Indicator>
-            </Checkbox.Root>
-          </label>
         ) : null}
       </div>
       <p className="sr-only">{capitalize(dayLabel(order.pickup, now))}</p>
