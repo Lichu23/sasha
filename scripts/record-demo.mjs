@@ -21,6 +21,8 @@ import { installClock } from "./lib/virtual-clock.mjs";
 // Env:   NOTES="..."  order comment (make it match what gets ordered)    TEST=1  only the home scroll + the take-away notice
 //        DPR=1.25     capture scale (the phone screen is 444x960 in the final frame)
 //        FPS=30       30 is the rule; only raise it on explicit request
+//        CLOCK=19:10  start at this time today (Argentina), later than now, for a shop that only opens in the evening
+//        FLAVORS="A|B"  flavours picked for the ice cream (shops with a flavour picker)
 //        BASE=http://localhost:3100    CHROME=<path to chrome.exe>
 const OUT = process.argv[2];
 const BRANCH = process.argv[3];
@@ -84,8 +86,21 @@ await page.setUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) 
 const cdp = await page.createCDPSession();
 await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: DPR, mobile: true });
 await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-await page.evaluateOnNewDocument(installClock);
+let clockOffset = 0;
+if (process.env.CLOCK) {
+  const [hh, mm] = process.env.CLOCK.split(":").map(Number);
+  const ar = new Date(Date.now() - 3 * 3600_000);
+  clockOffset = Date.UTC(ar.getUTCFullYear(), ar.getUTCMonth(), ar.getUTCDate(), hh + 3, mm) - Date.now();
+  // The server checks the chosen time against its own clock, so the video can't start in the past.
+  if (clockOffset < 0) throw new Error("CLOCK is already past today: " + process.env.CLOCK);
+}
+await page.evaluateOnNewDocument(installClock, clockOffset);
 await page.evaluateOnNewDocument(marker);
+// Hide the Next.js dev badge ("Insight") so it never shows in the video.
+await page.evaluateOnNewDocument(() => {
+  const hide = () => { const s = document.createElement("style"); s.textContent = "nextjs-portal{display:none!important}"; document.documentElement.append(s); };
+  if (document.documentElement) hide(); else document.addEventListener("DOMContentLoaded", hide, { once: true });
+});
 
 let rec = null;
 function startRecorder(name) {
@@ -236,7 +251,7 @@ if (!TEST) {
 // 3. Take away: the notice (if any), then scroll to the middle of the next category
 await tap("header nav a[href='/take-away']");
 await until(() => location.pathname === "/take-away");
-const notice = await find("[role=dialog] button", "Entendido", 5000).catch(() => null);
+const notice = await find("[role=dialog] button", "Entendido", 2000).catch(() => null);
 if (notice) { await hold(3000); await tap(notice); await hold(1000); } else await hold(1200);
 
 if (TEST) {
@@ -256,7 +271,19 @@ const target = await page.evaluate(() => {
 await glide(target * 0.45, 2000); await hold(700);
 await glide(target, 2400); await hold(1000);
 
+/** Marker and click for a control inside a sheet, where a mouse press could start a swipe. */
+async function tapInSheet(el) {
+  const box = await el.boundingBox();
+  await page.evaluate((x, y) => window.__tap(x, y), box.x + box.width / 2, box.y + box.height / 2);
+  await hold(520);
+  await el.evaluate((e) => e.click());
+}
+
+// Shops with a flavour picker list each ice cream size ("Helado 1 kg").
+const flavored = Boolean(await page.$("[data-card$='-1kg']"));
+
 // 4. Quick add with the card's +, then open another product and take two
+// (flavour shops: instead of that second product, put an ice cream together)
 const cards = await page.evaluateHandle(() => {
   const items = [...document.querySelectorAll("main section[id]")[1].querySelectorAll("li")].filter((li) => li.querySelector("button[aria-label^='Agregar']"));
   const mid = innerHeight / 2;
@@ -264,6 +291,31 @@ const cards = await page.evaluateHandle(() => {
 });
 const [first, second] = await Promise.all([0, 1].map(async (i) => (await cards.getProperty(String(i))).asElement()));
 await tap(await first.$("button[aria-label^='Agregar']")); await hold(2200);
+if (flavored) {
+  await glide(0, 2000); await hold(900);
+  await tap("[data-card$='-1kg']"); await hold(1700);
+  // The sin TACC switch changes the whole list; back to the classic one to choose.
+  const variants = await page.$$("[role=dialog] [data-variant]");
+  if (variants.length > 1) {
+    await tapInSheet(variants[1]); await hold(1600);
+    await tapInSheet((await page.$$("[role=dialog] [data-variant]"))[0]); await hold(900);
+  }
+  const chosen = (process.env.FLAVORS || "Chocolate Dubai|Dulce de Leche Los Amores|Pistacho|Frutilla a la Crema").split("|");
+  for (const name of chosen) {
+    const box = await find('[role=dialog] [data-flavor="' + name + '"]');
+    // Scroll only the list (scrollIntoView would move the sheet too).
+    await box.evaluate((e) => {
+      const list = e.closest(".overflow-y-auto");
+      const delta = e.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+      list.scrollBy({ top: delta, behavior: "smooth" });
+    });
+    await hold(800);
+    await tapInSheet(box); await hold(600);
+  }
+  await hold(900);
+  await tapInSheet(await find("[role=dialog] button", "Agregar ·"));
+  await hold(2200);
+} else {
 await tap(await second.$("button")); await hold(1500);
 await tap("[role=dialog] button[aria-label^='Sumar']"); await hold(900);
 {
@@ -274,17 +326,22 @@ await tap("[role=dialog] button[aria-label^='Sumar']"); await hold(900);
   await add.evaluate((e) => e.click());
   await hold(1900);
 }
+}
 
 // 5. Cart: branch, pickup slot and contact details
 await tap(await find("main button", "Ver pedido")); await hold(1500);
 if (BRANCH) { await tap(await find("[role=dialog] [role=radio]", BRANCH)); await hold(800); }
-await find("[role=dialog] [aria-label='Calendario'] button:not(:disabled)"); await hold(1500); // the day, in the calendar
-await tap((await page.$$("[role=dialog] [aria-label='Calendario'] button:not(:disabled)"))[1]); await hold(900);
-const slots = await page.$$("[role=dialog] [aria-label='Horario de retiro'] [role=radio]");
+const delivering = Boolean(await page.$("input[name=address]"));
+if (delivering) { await hold(400); await tap("input[name=address]", true); await type("Roca 350, 2 B"); await hold(500); }
+await find("[role=dialog] [aria-label='Calendario'] button:not(:disabled)"); await hold(delivering ? 300 : 1500); // the day, in the calendar
+// A delivery is for today; a pickup order for the next day offered.
+if (!delivering) { await tap((await page.$$("[role=dialog] [aria-label='Calendario'] button:not(:disabled)"))[1]); await hold(900); }
+const slots = await page.$$("[role=dialog] [aria-label='Horario de " + (delivering ? "entrega" : "retiro") + "'] [role=radio]");
 const labels = await Promise.all(slots.map((s) => s.evaluate((e) => e.textContent.trim())));
-await tap(slots[labels.indexOf("17:00") >= 0 ? labels.indexOf("17:00") : Math.floor(slots.length / 2)], true); await hold(700);
+const wanted = labels.indexOf(delivering ? "21:00" : "17:00");
+await tap(slots[wanted >= 0 ? wanted : Math.floor(slots.length / 2)], true); await hold(700);
 await tap("input[name=name]", true); await type("Lucía Fernández"); await hold(300);
-await tap("input[name=phone]", true); await type("341 555-1234"); await hold(500);
+await tap("input[name=phone]", true); await type(delivering ? "299 555-1234" : "341 555-1234"); await hold(500);
 await tap("textarea[name=notes]", true); await type(process.env.NOTES || "Feliz cumple, Martu 🎂", 45); await hold(700);
 
 // 6. Mercado Pago checkout, paid with the saved Visa
@@ -306,7 +363,8 @@ await load(`${BASE}/admin?nuevo=${ref}`);
 await hold(500);
 startRecorder("part2");
 await hold(3400);
-await tap(await find("#fresh-title ~ * label", "Marcar entregado")); await hold(1800);
+await tap(await find("#fresh-title ~ * button", "Preparar")); await hold(900);
+await tap(await find("#fresh-title ~ * button", "Marcar entregado")); await hold(1800);
 await glide(700, 1800); await hold(1400);
 await glide(0, 900); await hold(400);
 await tap("header nav a[href='/admin/ventas']");
@@ -317,7 +375,9 @@ const values = await Promise.all(bars.map((b) => b.evaluate((e) => Number(e.getA
 const recent = values.slice(-6, -1);
 await tap(bars[values.length - 6 + recent.indexOf(Math.max(...recent))]); await hold(2000);
 await glide(await offsetOf("#top", 120), 1800); await hold(2000);
-await glide(await offsetOf("#by-weekday", 120), 1800); await hold(2800);
+// Only if there is still page to scroll, so the video doesn't end on a long still frame.
+const weekday = Math.min(await offsetOf("#by-weekday", 120), await page.evaluate(() => document.documentElement.scrollHeight - innerHeight));
+if (weekday - (await page.evaluate(() => scrollY)) > 60) { await glide(weekday, 1800); await hold(2800); }
 const part2Raw = await stopRecorder();
 await browser.close();
 

@@ -1,12 +1,12 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { takeawayMenu } from "@/lib/menu";
+import { flavorGroups, takeawayMenu } from "@/lib/menu";
 import { fromAr, pickupHours, toAr } from "@/lib/pickup";
 import { hasBranches, isConsulta, lineLabel, locations, shop } from "@/lib/shop";
 import { slug } from "@/shops/current";
 
-export type OrderItem = { productId: number; sizeId: string; label: string; quantity: number; unitPrice: number };
+export type OrderItem = { productId: number; sizeId: string; label: string; quantity: number; unitPrice: number; flavors?: string[] };
 
 /** One message of a consulta's WhatsApp chat (the demo's simulated chat). */
 export type ChatMessage = { from: "cliente" | "local"; text: string; at: number };
@@ -20,6 +20,8 @@ export type Order = {
   notes: string;
   /** Branch name, for shops with several pickup points. */
   location?: string;
+  /** Set when it is delivered instead of picked up; the fee is part of the total. */
+  delivery?: { address: string; fee: number };
   items: OrderItem[];
   total: number;
   /** "pendiente": still to be paid (online or at pickup). */
@@ -29,6 +31,8 @@ export type Order = {
    * details with the customer on WhatsApp, edits the order here and confirms it. Mercado Pago shops: pendiente → completado.
    */
   status: "pendiente" | "completado" | "consulta" | "confirmado" | "cancelado";
+  /** Mercado Pago orders: the staff began preparing it, so it is no longer new. */
+  started?: boolean;
   /** The shop changed what the customer asked for (items, pickup time). */
   modified?: boolean;
   /** What the customer asked for, kept the first time the shop edits the order. */
@@ -105,6 +109,9 @@ export const orderActions = {
   setStatus(ref: string, status: Order["status"]) {
     store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, status } : o)));
   },
+  start(ref: string) {
+    store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, started: true } : o)));
+  },
   addMessage(ref: string, message: ChatMessage) {
     store.update((orders) => orders.map((o) => (o.ref === ref ? { ...o, messages: [...(o.messages ?? []), message] } : o)));
   },
@@ -127,7 +134,7 @@ export const orderActions = {
       orders.map((o) => {
         if (o.ref !== ref) return o;
         const items = patch.items.filter((i) => i.quantity > 0);
-        const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+        const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, o.delivery?.fee ?? 0);
         const changed = total !== o.total || patch.pickup !== o.pickup || JSON.stringify(items) !== JSON.stringify(o.items);
         return {
           ...o,
@@ -161,6 +168,8 @@ export const FIRST_NAMES = ["Lucía", "Martina", "Sofía", "Valentina", "Camila"
 export const LAST_NAMES = ["González", "Rodríguez", "Fernández", "López", "Martínez", "Pérez", "Gómez", "Díaz", "Sánchez", "Romero", "Álvarez", "Torres", "Ruiz", "Benítez", "Acosta", "Medina"];
 const NOTES = ["", "", "", "", "Escribir “Feliz cumple, Sofi”", "Con velitas, por favor", "Retira su hermano", "Sin frutos secos si se puede", "Escribir “Felicidades”"];
 
+const DELIVERY_NOTES = ["", "", "", "", "Tocar el timbre", "Sumar cucharitas", "Sumar servilletas", "Llamar al llegar"];
+
 function sampleOrders(now: number): Order[] {
   const today = toAr(now);
   const rand = random(today.year * 10000 + today.month * 100 + today.date);
@@ -189,8 +198,9 @@ function sampleOrders(now: number): Order[] {
     for (let i = 0; i < count; i++) {
       const hour = hours[Math.floor(rand() * hours.length)];
       const pickup = fromAr(day.year, day.month, day.date, hour);
-      // Ordered 2 to 6 days before pickup, never in the future.
-      const createdAt = Math.min(now - 60 * 60 * 1000, pickup - (2 + rand() * 4) * DAY_MS);
+      // Ordered 2 to 6 days before pickup (a delivery shop: that same day), never in the future.
+      const ahead = shop.delivery ? (1 + rand() * 2) * (DAY_MS / 24) : (2 + rand() * 4) * DAY_MS;
+      const createdAt = Math.min(now - 60 * 60 * 1000, pickup - ahead);
 
       const lines = 1 + (rand() < 0.2 ? 1 : 0);
       const items: OrderItem[] = [];
@@ -198,26 +208,34 @@ function sampleOrders(now: number): Order[] {
         const cake = rand() < 0.6 ? pick(popular) : pick(cakes);
         const size = cake.sizes.length > 1 ? (rand() < 0.65 ? cake.sizes.at(-1)! : pick(cake.sizes)) : cake.sizes[0];
         if (items.some((it) => it.productId === cake.id && it.sizeId === size.id)) continue;
+        const offered = flavorGroups(cake)?.flatMap((g) => g.flavors);
+        const flavors = offered ? [...new Set(Array.from({ length: size.maxFlavors ?? 1 }, () => pick(offered)))] : undefined;
         items.push({
           productId: cake.id,
           sizeId: size.id,
           label: lineLabel(cake.name, size),
           quantity: rand() < 0.15 ? 2 : 1,
           unitPrice: size.price,
+          flavors,
         });
       }
 
       const isPast = pickup < now;
+      const delivery =
+        shop.delivery && rand() < 0.6
+          ? { address: `${pick(shop.delivery.sampleStreets)} ${100 + Math.floor(rand() * 1400)}`, fee: shop.delivery.fee }
+          : undefined;
       orders.push({
         ref: `${shop.orders.referencePrefix}-${Math.floor(rand() * 0xffffffff).toString(16).toUpperCase().padStart(8, "0")}`,
         createdAt,
         pickup,
         name: `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`,
-        phone: `11 ${String(2000 + Math.floor(rand() * 7999))}-${String(1000 + Math.floor(rand() * 8999))}`,
-        notes: pick(NOTES),
-        location: hasBranches ? pick(locations).name : undefined,
+        phone: `${shop.delivery?.sampleAreaCode ?? "11"} ${String(2000 + Math.floor(rand() * 7999))}-${String(1000 + Math.floor(rand() * 8999))}`,
+        notes: pick(shop.delivery ? DELIVERY_NOTES : NOTES),
+        location: hasBranches && !delivery ? pick(locations).name : undefined,
+        delivery,
         items,
-        total: items.reduce((sum, it) => sum + it.unitPrice * it.quantity, 0),
+        total: items.reduce((sum, it) => sum + it.unitPrice * it.quantity, delivery?.fee ?? 0),
         // WhatsApp orders are paid on pickup, so only past ones count as paid.
         payment: shop.orders.payment === "whatsapp" ? (isPast ? "pagado" : "pendiente") : !isPast && rand() < 0.12 ? "pendiente" : "pagado",
         status: isPast ? "completado" : isConsulta ? (rand() < 0.3 ? "consulta" : "confirmado") : "pendiente",

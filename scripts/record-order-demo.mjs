@@ -124,7 +124,8 @@ await hold(4200);
 
 // 6. Mark it delivered
 caption(6);
-await tap(await find("#fresh-title ~ * label", "Marcar entregado")); await hold(1800);
+await tap(await find("#fresh-title ~ * button", "Preparar")); await hold(900);
+await tap(await find("#fresh-title ~ * button", "Marcar entregado")); await hold(1800);
 await glide(700, 1800); await hold(1400);
 await glide(0, 900); await hold(400);
 

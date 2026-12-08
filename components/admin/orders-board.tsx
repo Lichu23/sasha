@@ -1,14 +1,13 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
-import { Checkbox } from "@base-ui/react/checkbox";
 import { Input } from "@base-ui/react/input";
-import { AlertIcon, CalendarIcon, CheckIcon, PinIcon, WhatsappIcon } from "@/components/icons";
+import { AlertIcon, BagIcon, CalendarIcon, CheckIcon, DeliveryIcon, PinIcon, WhatsappIcon } from "@/components/icons";
 import { DateTimeSheet } from "@/components/ui/date-sheet";
-import { Segmented } from "@/components/ui/segmented";
+import { Select } from "@/components/ui/select";
 import { capitalize, dayLabel, formatTime, startOfArDay } from "@/lib/admin-dates";
 import { formatPrice } from "@/lib/menu";
 import { orderActions, useOrders, type Order } from "@/lib/orders";
@@ -36,6 +35,10 @@ const inFilter = (o: Order, filter: Filter) => filter === "todos" || o.status ==
 const isUpcoming = (filter: Filter) => filter === "pendiente" || filter === "consulta" || filter === "confirmado";
 
 const MAX_DELIVERED = 40;
+const UNDO_MS = 5000;
+
+/** An order just marked as delivered, with the status to go back to. */
+type Delivered = { ref: string; previous: Order["status"] };
 
 /** Reads ?nuevo=REF (the order just placed in the store) and pins it at the top. */
 export function OrdersBoardFromUrl() {
@@ -50,7 +53,14 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
   const [query, setQuery] = useState("");
   const [dateFilter, setDateFilter] = useState<number | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const search = useDeferredValue(query.trim().toLowerCase());
+  // The card leaves the list as soon as it is delivered, so the way back lives up here for a few seconds.
+  const [delivered, setDelivered] = useState<Delivered | null>(null);
+  useEffect(() => {
+    if (!delivered) return;
+    const timer = setTimeout(() => setDelivered(null), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [delivered]);
+  const search = useDeferredValue(query.trim().replace(/^#/, "").toLowerCase());
 
   const view = useMemo(() => {
     if (!orders || now === null) return null;
@@ -62,7 +72,8 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
       o.name.toLowerCase().includes(search) ||
       o.ref.toLowerCase().includes(search) ||
       o.location?.toLowerCase().includes(search) ||
-      o.items.some((i) => i.label.toLowerCase().includes(search));
+      o.delivery?.address.toLowerCase().includes(search) ||
+      o.items.some((i) => i.label.toLowerCase().includes(search) || i.flavors?.some((f) => f.toLowerCase().includes(search)));
 
     const list = orders
       .filter((o) => o !== fresh && inFilter(o, filter) && matches(o) && (dateFilter === null || startOfArDay(o.pickup) === dateFilter))
@@ -99,7 +110,7 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">Pedidos</h1>
-          <p className="text-sm text-muted">{shop.orders.title} para retirar en el local.</p>
+          <p className="text-sm text-muted">{shop.delivery ? "Pedidos con delivery y para retirar." : `${shop.orders.title} para retirar en el local.`}</p>
         </div>
         <dl className="flex gap-2 text-sm">
           {isConsulta ? <Stat label="Consultas" value={view?.stats.consultas} warn /> : null}
@@ -119,28 +130,27 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
             </span>
             Recién llegado de la tienda
           </h2>
-          <div className="rounded-3xl ring-2 ring-brand">
-            <OrderCard order={view.fresh} now={now!} />
-          </div>
+          <OrderCard order={view.fresh} now={now!} onDelivered={setDelivered} />
         </section>
       ) : null}
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Segmented label="Mostrar" value={filter} onChange={setFilter} options={FILTERS} />
+      {/* On a phone the two filters share a row and the search takes the next one. */}
+      <div className="mt-6 flex flex-wrap items-center gap-2 sm:gap-3">
+        <Select label="Mostrar" value={filter} onChange={setFilter} options={FILTERS} className="flex-1 sm:w-48 sm:flex-none" />
         {/* The pickup date: the calendar opens over the page, with how many orders each day has. */}
         <button
           type="button"
           data-calendar
           aria-haspopup="dialog"
           onClick={() => setCalendarOpen(true)}
-          className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 transition-transform [touch-action:manipulation] active:scale-[0.97] motion-reduce:active:scale-100 ${
+          className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap ring-1 transition-transform select-none [touch-action:manipulation] active:scale-[0.97] motion-reduce:active:scale-100 sm:flex-none ${
             dateFilter === null ? "bg-paper ring-line" : "bg-ink text-cream ring-ink"
           }`}
         >
           <CalendarIcon width={18} height={18} />
           {dateFilter === null || now === null ? "Todas las fechas" : capitalize(dayLabel(dateFilter, now))}
         </button>
-        <label className="min-w-48 flex-1 sm:max-w-xs">
+        <label className="w-full sm:w-auto sm:max-w-xs sm:flex-1">
           <span className="sr-only">Buscar pedidos</span>
           <Input
             type="search"
@@ -179,7 +189,7 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: 40, transition: { duration: 0.25 } }}
                     >
-                      <OrderCard order={order} now={now!} />
+                      <OrderCard order={order} now={now!} onDelivered={setDelivered} />
                     </m.li>
                   ))}
                 </AnimatePresence>
@@ -188,6 +198,34 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
           ))}
         </div>
       )}
+
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-sm">
+        <AnimatePresence>
+          {delivered ? (
+            <m.div
+              key={delivered.ref}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-full bg-ink py-1.5 pr-1.5 pl-5 text-sm text-cream shadow-2xl shadow-ink/30"
+            >
+              <span className="flex items-center gap-2">
+                <CheckIcon width={18} height={18} className="text-emerald-400" /> Entregado
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  orderActions.setStatus(delivered.ref, delivered.previous);
+                  setDelivered(null);
+                }}
+                className="min-h-11 rounded-full bg-cream px-4 font-semibold text-ink [touch-action:manipulation] active:scale-[0.97]"
+              >
+                Deshacer
+              </button>
+            </m.div>
+          ) : null}
+        </AnimatePresence>
+      </div>
 
       {view ? (
         <DateTimeSheet
@@ -368,53 +406,110 @@ function Editor({ order, now, onDone }: { order: Order; now: number; onDone: () 
   );
 }
 
-function OrderCard({ order, now }: { order: Order; now: number }) {
+/** "19:00" today, "mañana 19:00" or "vie 30 oct 19:00" otherwise. */
+function when(time: number, now: number) {
+  const day = startOfArDay(time) === startOfArDay(now) ? "" : `${dayLabel(time, now).toLowerCase()} `;
+  return `${day}${formatTime(time)}`;
+}
+
+/** "a las 19:00" today; "mañana a las 19:00" or "el vie 30 oct a las 19:00" otherwise. */
+function atTime(time: number, now: number) {
+  const at = `a las ${formatTime(time)}`;
+  if (startOfArDay(time) === startOfArDay(now)) return at;
+  const day = dayLabel(time, now).toLowerCase();
+  return `${day === "mañana" || day === "ayer" ? day : `el ${day}`} ${at}`;
+}
+
+const mainButton =
+  "inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-[background-color,transform] select-none [touch-action:manipulation] active:scale-[0.98] motion-reduce:active:scale-100";
+
+function OrderCard({ order, now, onDelivered }: { order: Order; now: number; onDelivered: (delivered: Delivered | null) => void }) {
   const done = order.status === "completado";
-  const isNew = !order.sample || now - order.createdAt < 24 * 60 * 60 * 1000;
+  // New until the staff starts preparing it. Consultas have their own status chips; sample orders are already under way.
+  const isNew = !isConsulta && !done && !order.sample && !order.started;
   const firstName = order.name.split(" ")[0];
   const chip = isConsulta ? STATUS_CHIP[order.status] : undefined;
   // Consultas: the chat with the customer is one tap away, with the message for this moment ready.
-  const chatLabel = !isConsulta ? order.phone : order.status === "consulta" ? `Abrir chat con ${firstName}` : `Avisar a ${firstName} por WhatsApp`;
+  const chatLabel = !isConsulta ? `Escribir a ${firstName}, ${order.phone}` : order.status === "consulta" ? `Abrir chat con ${firstName}` : `Avisar a ${firstName} por WhatsApp`;
   const text = whatsappText(order, firstName);
   const whatsapp = `https://wa.me/549${order.phone.replace(/\D/g, "").replace(/^0/, "")}?text=${encodeURIComponent(text)}`;
-  const chatClass =
-    "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold ring-1 ring-line transition-colors hover:bg-cream sm:w-auto";
+  // Answering a consulta is its main step, so the chat keeps its words; otherwise it is a round icon by the button.
+  const chatClass = `inline-flex min-h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold ring-1 ring-line transition-colors hover:bg-cream ${
+    isConsulta ? "w-full px-4 sm:w-auto" : "w-12 shrink-0"
+  }`;
+  const chatContent = (
+    <>
+      <WhatsappIcon width={isConsulta ? 18 : 22} height={isConsulta ? 18 : 22} />
+      {isConsulta ? chatLabel : null}
+    </>
+  );
   const canDeliver = !isConsulta || order.status === "confirmado" || done;
+
+  const toggleDelivered = () => {
+    orderActions.setStatus(order.ref, done ? (isConsulta ? "confirmado" : "pendiente") : "completado");
+    onDelivered(done ? null : { ref: order.ref, previous: order.status });
+  };
 
   return (
     <article
-      className={`rounded-3xl bg-paper p-4 ring-1 ring-line transition-opacity sm:p-5 ${done || order.status === "cancelado" ? "opacity-60" : ""}`}
-      aria-label={`Pedido de ${order.name}, retiro ${formatTime(order.pickup)} hs`}
+      className={`relative rounded-3xl bg-paper p-4 transition-[opacity,box-shadow] sm:p-5 ${isNew ? "ring-2 ring-brand" : "ring-1 ring-line"} ${
+        done || order.status === "cancelado" ? "opacity-60" : ""
+      }`}
+      aria-label={`Pedido ${order.ref} de ${order.name}, ${order.delivery ? "entrega" : "retiro"} ${when(order.pickup, now)} hs`}
     >
-      {/* When, and where the order stands */}
+      {isNew ? (
+        <p className="absolute -top-3 -right-1.5 inline-flex items-center gap-1.5 rounded-full bg-brand px-3 py-1 text-xs font-bold tracking-wide text-white uppercase shadow-md ring-2 ring-paper">
+          <span aria-hidden="true" className="relative flex size-2">
+            <span className="absolute inset-0 animate-ping rounded-full bg-white/70 motion-reduce:animate-none" />
+            <span className="relative size-2 rounded-full bg-white" />
+          </span>
+          Nuevo
+        </p>
+      ) : null}
+
+      {/* How it leaves, where the order stands and when it came in */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-baseline gap-1.5 rounded-xl bg-cream px-2.5 py-1">
-            <span className="text-base font-semibold tabular-nums">{formatTime(order.pickup)}</span>
-            <span className="text-xs text-muted">retiro</span>
-          </span>
+          {shop.delivery ? (
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold tracking-wide uppercase ${
+                order.delivery ? "bg-ink text-cream" : "text-ink ring-1 ring-ink/40"
+              }`}
+            >
+              {order.delivery ? <DeliveryIcon width={14} height={14} /> : <BagIcon width={14} height={14} />}
+              {order.delivery ? "Delivery" : "Retiro"}
+            </span>
+          ) : null}
           {chip ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.tone}`}>{chip.label}</span> : null}
           {order.modified ? <span className="rounded-full bg-blush px-2.5 py-1 text-xs font-semibold text-brand-ink">Modificado</span> : null}
-          {isNew && !done && !chip ? <span className="rounded-full bg-blush px-2.5 py-1 text-xs font-semibold text-brand-ink">Nuevo</span> : null}
         </div>
-        <p className="shrink-0 pt-1.5 text-xs text-muted tabular-nums">{order.ref}</p>
+        <p className="shrink-0 pt-1 text-xs text-muted tabular-nums">#{order.ref.slice(-4)}</p>
       </div>
+      <p className="mt-1.5 text-xs text-muted tabular-nums">Pedido {when(order.createdAt, now)}</p>
 
-      {/* Who and what */}
-      <h3 className="mt-3 text-lg leading-snug font-semibold">{order.name}</h3>
-      <ul className="mt-1.5 space-y-0.5 text-[15px] leading-snug">
-        {order.items.map((item) => (
-          <li key={`${item.productId}-${item.sizeId}`}>
+      {/* Who, where and by when */}
+      <h3 className="mt-2 text-lg leading-snug font-semibold">{order.name}</h3>
+      <p className="mt-0.5 flex items-start gap-1 text-sm font-medium text-brand-ink">
+        {order.delivery || order.location ? <PinIcon width={14} height={14} className="mt-0.5 shrink-0" /> : null}
+        <span>
+          {order.delivery
+            ? `${order.delivery.address} · para ${atTime(order.pickup, now).replace(/^a /, "")}`
+            : `Retira ${order.location ? `en ${order.location} ` : ""}${atTime(order.pickup, now)}`}
+        </span>
+      </p>
+
+      {/* What */}
+      <ul className="mt-3 space-y-0.5 text-[15px] leading-snug">
+        {order.items.map((item, i) => (
+          <li key={i}>
             <span className="font-semibold tabular-nums">{item.quantity} ×</span> {item.label}
+            {/* Staff must not miss it when filling the tub. */}
+            {/sin tacc/i.test(item.label) ? <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-xs font-semibold text-warn-ink">Sin TACC</span> : null}
+            {item.flavors?.length ? <span className="block text-sm text-muted">{item.flavors.join(", ")}</span> : null}
           </li>
         ))}
       </ul>
-      {order.location ? (
-        <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-ink">
-          <PinIcon width={14} height={14} /> Retira en {order.location}
-        </p>
-      ) : null}
-      {order.notes ? <p className="mt-2 text-sm text-muted italic">“{order.notes}”</p> : null}
+      {order.notes ? <p className="mt-2 rounded-xl bg-warn-bg px-3 py-2 text-sm font-medium text-warn-ink">{order.notes}</p> : null}
       {order.requested ? (
         <p className="mt-2 rounded-xl bg-cream px-3 py-2 text-sm text-muted">
           <span className="font-semibold text-ink">Pidió:</span> {order.requested.items.map((i) => `${i.quantity} × ${i.label}`).join(", ")} · {formatPickup(order.requested.pickup)}
@@ -422,62 +517,62 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
       ) : null}
       {order.shopNote ? <p className="mt-2 text-sm text-muted">Nota para el cliente: {order.shopNote}</p> : null}
 
-      {/* How much */}
-      <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
-        <div>
-          <p className="text-xs text-muted">Total</p>
-          <p className="text-xl leading-tight font-semibold tabular-nums">{formatPrice(order.total)}</p>
-        </div>
+      {/* How much, and whether there is something to charge */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <p className="text-xl leading-tight font-semibold tabular-nums">
+          <span className="sr-only">Total </span>
+          {formatPrice(order.total)}
+        </p>
         {order.payment === "pagado" ? (
-          <p className="inline-flex items-center gap-1 pb-0.5 text-sm text-emerald-700">
-            <CheckIcon width={16} height={16} /> Pagado
+          <p className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
+            <CheckIcon width={16} height={16} /> Pagado{paysOnline ? " · Mercado Pago" : ""}
           </p>
         ) : paysOnline ? (
-          <p className="inline-flex items-center gap-1 pb-0.5 text-sm text-warn-ink">
+          <p className="inline-flex items-center gap-1 rounded-full bg-warn-bg px-3 py-1 text-sm font-semibold text-warn-ink">
             <AlertIcon width={16} height={16} /> Pago pendiente
           </p>
         ) : (
-          <p className="pb-0.5 text-sm text-muted">Paga al retirar</p>
+          <p className="text-sm text-muted">Paga al retirar</p>
         )}
       </div>
 
       {isConsulta && order.status === "consulta" ? <ConsultaActions order={order} now={now} /> : null}
 
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* One main step at a time: prepare, then deliver. */}
+      <div className={`mt-3 flex gap-2 ${isConsulta ? "flex-col sm:flex-row-reverse sm:justify-between" : ""}`}>
+        {isNew ? (
+          <button type="button" onClick={() => orderActions.start(order.ref)} className={`${mainButton} bg-brand text-white hover:bg-brand-ink`}>
+            Preparar
+          </button>
+        ) : canDeliver ? (
+          <button
+            type="button"
+            aria-pressed={done}
+            onClick={toggleDelivered}
+            className={`${mainButton} ${done ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-brand text-white hover:bg-brand-ink"}`}
+          >
+            {done ? <CheckIcon width={18} height={18} /> : null}
+            {done ? "Entregado" : "Marcar entregado"}
+          </button>
+        ) : null}
         {order.phone ? (
           simulatedWhatsapp ? (
             <Link
               href={`/whatsapp?ref=${order.ref}&vista=local`}
               // After answering, the chat opens with the message for this moment already written.
               onClick={() => orderActions.setDraft(order.ref, order.status === "consulta" ? undefined : text)}
+              aria-label={chatLabel}
               className={chatClass}
             >
-              <WhatsappIcon width={18} height={18} /> {chatLabel}
+              {chatContent}
             </Link>
           ) : (
-            <a href={whatsapp} target="_blank" rel="noreferrer" className={chatClass}>
-              <WhatsappIcon width={18} height={18} /> {chatLabel}
+            <a href={whatsapp} target="_blank" rel="noreferrer" aria-label={chatLabel} className={chatClass}>
+              {chatContent}
             </a>
           )
-        ) : (
-          <span />
-        )}
-        {canDeliver ? (
-          <label className="inline-flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-full py-1 pr-1 pl-4 text-sm font-semibold select-none sm:justify-end">
-            {done ? "Entregado" : "Marcar entregado"}
-            <Checkbox.Root
-              checked={done}
-              onCheckedChange={(checked) => orderActions.setStatus(order.ref, checked ? "completado" : isConsulta ? "confirmado" : "pendiente")}
-              className="grid size-9 place-items-center rounded-full bg-paper ring-2 ring-line transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand data-checked:bg-emerald-600 data-checked:text-white data-checked:ring-emerald-600"
-            >
-              <Checkbox.Indicator>
-                <CheckIcon width={18} height={18} />
-              </Checkbox.Indicator>
-            </Checkbox.Root>
-          </label>
         ) : null}
       </div>
-      <p className="sr-only">{capitalize(dayLabel(order.pickup, now))}</p>
     </article>
   );
 }

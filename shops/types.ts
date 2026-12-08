@@ -12,6 +12,9 @@ export type Week = Record<
   DayHours
 >;
 
+/** A titled group of flavours in the picker: { name: "Chocolates", flavors: ["Cabsha", …] }. */
+export type FlavorGroup = { name: string; flavors: string[] };
+
 export type ShopConfig = {
   /** Full name, e.g. "Sasha Pasteles". */
   name: string;
@@ -201,6 +204,21 @@ export type ShopConfig = {
     /** Closing call to action on the salón menu, e.g. "¿Querés la torta entera?". */
     salonUpsell?: string;
   };
+
+  /** Home delivery: customers choose it or pickup in the cart. Leave out for pickup only. */
+  delivery?: {
+    /** Flat fee added to the order. */
+    fee: number;
+    /** Streets and phone area code for the demo's sample orders. */
+    sampleStreets: string[];
+    sampleAreaCode: string;
+  };
+
+  /**
+   * Flavour lists by key. A product in menu.json with `flavorList: "<key>"` opens the flavour picker, and each of
+   * its sizes says how many it takes (`maxFlavors`).
+   */
+  flavorLists?: Record<string, FlavorGroup[]>;
 
   /** Hide products that have no photo (they stay in menu.json). Handy for demos. */
   hideProductsWithoutPhoto?: boolean;
