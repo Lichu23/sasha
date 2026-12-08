@@ -26,7 +26,7 @@ import { formatPrice, rating, reviews, salonMenu, takeawayMenu } from "@/lib/men
 
 // What the favourites come from: the take-away catalog, or the menu of a restaurant with no take-away.
 const catalogHref = takesOrders ? "/take-away" : "/salon";
-const cakes = (takesOrders ? takeawayMenu : salonMenu).flatMap((c) => c.products).filter((p) => p.image);
+const cakes = (takesOrders ? takeawayMenu : salonMenu).flatMap((c) => c.products).filter((p) => p.image && !p.variantOf);
 const FEATURED_COUNT = 4;
 // The shop's favourites first, topped up with other products that have a photo.
 const featuredCakes = [
@@ -188,7 +188,7 @@ export default function HomePage() {
       <section aria-labelledby="favoritas" className="mx-auto max-w-6xl px-4 sm:px-6">
         <Reveal className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold tracking-wide text-brand uppercase">{takesOrders ? "Por encargo" : "De la casa"}</p>
+            <p className="text-sm font-semibold tracking-wide text-brand uppercase">{shop.delivery ? "Delivery y retiro" : takesOrders ? "Por encargo" : "De la casa"}</p>
             <h2 id="favoritas" className="mt-1 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
               {takesOrders ? "Las favoritas de la casa" : "Lo que más se pide"}
             </h2>

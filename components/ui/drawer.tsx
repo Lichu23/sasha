@@ -36,6 +36,26 @@ export function BottomSheet({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * A bottom sheet that reaches almost the top, for long lists: the children are a fixed header, a scrolling
+ * Drawer.Content (flex-1) and a fixed footer.
+ */
+export function TallSheet({ children }: { children: React.ReactNode }) {
+  return (
+    <Drawer.Portal>
+      <Drawer.Backdrop className={backdrop} />
+      <Drawer.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
+        <Drawer.Popup
+          className={`${panel} relative -mb-12 flex h-[calc(92dvh+3rem)] w-full max-w-md flex-col overflow-hidden rounded-t-3xl pb-[calc(3rem+env(safe-area-inset-bottom))] [transform:translateY(var(--drawer-swipe-movement-y))] data-starting-style:[transform:translateY(calc(100%-3rem+2px))] data-ending-style:[transform:translateY(calc(100%-3rem+2px))]`}
+        >
+          <span aria-hidden="true" className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-line" />
+          {children}
+        </Drawer.Popup>
+      </Drawer.Viewport>
+    </Drawer.Portal>
+  );
+}
+
 /** A full-height panel on the right; swipe right to dismiss. Pair with swipeDirection="right". */
 export function SidePanel({ children }: { children: React.ReactNode }) {
   return (

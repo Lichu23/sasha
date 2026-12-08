@@ -2,24 +2,26 @@
 
 import { redirect } from "next/navigation";
 import { MercadoPagoConfig, Preference } from "mercadopago";
-import { findTakeawayProduct } from "@/lib/menu";
+import { findTakeawayProduct, validFlavors } from "@/lib/menu";
 import { isValidPickup } from "@/lib/pickup";
 import { hasBranches, leadTimeLabel, lineLabel, locations, paysOnline, shop } from "@/lib/shop";
 
 export type CheckoutState = {
   error?: string;
-  fieldErrors?: Partial<Record<"name" | "phone" | "pickup" | "location" | "items", string>>;
-  values?: { name: string; phone: string; notes: string };
+  fieldErrors?: Partial<Record<"name" | "phone" | "pickup" | "location" | "address" | "items", string>>;
+  values?: { name: string; phone: string; notes: string; address: string };
 } | null;
 
 const MAX_LINES = 20;
 const MAX_QUANTITY = 10;
 const PHONE = /^\+?[\d\s()-]{8,20}$/;
 
-type Item = { productId: number; sizeId: string; quantity: number };
+type Item = { productId: number; sizeId: string; quantity: number; flavors: string[] };
+
+const MAX_FLAVORS = 12;
 
 function parseItems(raw: FormDataEntryValue | null): Item[] | null {
-  if (typeof raw !== "string" || raw.length > 4000) return null;
+  if (typeof raw !== "string" || raw.length > 12000) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -30,17 +32,20 @@ function parseItems(raw: FormDataEntryValue | null): Item[] | null {
   const items: Item[] = [];
   for (const entry of parsed) {
     if (typeof entry !== "object" || entry === null) return null;
-    const { productId, sizeId, quantity } = entry as Record<string, unknown>;
+    const { productId, sizeId, quantity, flavors = [] } = entry as Record<string, unknown>;
     if (
       !Number.isInteger(productId) ||
       typeof sizeId !== "string" ||
       !Number.isInteger(quantity) ||
       (quantity as number) < 1 ||
-      (quantity as number) > MAX_QUANTITY
+      (quantity as number) > MAX_QUANTITY ||
+      !Array.isArray(flavors) ||
+      flavors.length > MAX_FLAVORS ||
+      !flavors.every((f) => typeof f === "string")
     ) {
       return null;
     }
-    items.push({ productId: productId as number, sizeId, quantity: quantity as number });
+    items.push({ productId: productId as number, sizeId, quantity: quantity as number, flavors: flavors as string[] });
   }
   return items;
 }
@@ -55,17 +60,22 @@ export async function startCheckout(_prev: CheckoutState, formData: FormData): P
   const pickup = text(formData.get("pickup"), 40);
   const location = text(formData.get("location"), 80);
   const items = parseItems(formData.get("items"));
-  const values = { name, phone, notes };
+  const address = text(formData.get("address"), 120);
+  // Delivery only exists for shops that offer it, whatever the form says.
+  const delivering = Boolean(shop.delivery) && formData.get("fulfillment") === "delivery";
+  const fee = delivering ? shop.delivery!.fee : 0;
+  const values = { name, phone, notes, address };
 
   const fieldErrors: NonNullable<CheckoutState>["fieldErrors"] = {};
-  if (name.length < 2) fieldErrors.name = "Contanos quién retira el pedido.";
+  if (name.length < 2) fieldErrors.name = delivering ? "Contanos quién recibe el pedido." : "Contanos quién retira el pedido.";
+  if (delivering && address.length < 5) fieldErrors.address = "Ingresá la dirección de entrega, con calle y número.";
   if (!PHONE.test(phone)) fieldErrors.phone = "Ingresá un teléfono válido, por ejemplo 11 2345-6789.";
   if (!isValidPickup(pickup, Date.now())) {
     fieldErrors.pickup = leadTimeLabel
       ? `Elegí un horario de retiro con al menos ${leadTimeLabel} de anticipación.`
-      : "Elegí un horario de retiro disponible.";
+      : "Elegí un horario disponible.";
   }
-  if (hasBranches && !locations.some((l) => l.name === location)) fieldErrors.location = "Elegí en qué local lo retirás.";
+  if (!delivering && hasBranches && !locations.some((l) => l.name === location)) fieldErrors.location = "Elegí en qué local lo retirás.";
   if (!items) fieldErrors.items = "Tu pedido está vacío.";
   if (Object.keys(fieldErrors).length) return { fieldErrors, values };
 
@@ -74,8 +84,10 @@ export async function startCheckout(_prev: CheckoutState, formData: FormData): P
   for (const item of items!) {
     const product = findTakeawayProduct(item.productId);
     const size = product?.sizes.find((s) => s.id === item.sizeId);
-    if (!product || !size) return { error: "Uno de los productos ya no está disponible. Revisá tu pedido.", values };
-    lines.push({ product, size, quantity: item.quantity });
+    if (!product || !size || !validFlavors(product, size, item.flavors)) {
+      return { error: "Uno de los productos ya no está disponible. Revisá tu pedido.", values };
+    }
+    lines.push({ product, size, quantity: item.quantity, flavors: item.flavors });
   }
 
   const reference = `${shop.orders.referencePrefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
@@ -91,7 +103,7 @@ export async function startCheckout(_prev: CheckoutState, formData: FormData): P
   const accessToken = process.env.MP_ACCESS_TOKEN;
   if (!accessToken) {
     // No Mercado Pago credentials: go to the simulated checkout so the demo still flows end to end.
-    const total = lines.reduce((sum, l) => sum + l.size.price * l.quantity, 0);
+    const total = lines.reduce((sum, l) => sum + l.size.price * l.quantity, fee);
     redirect(`/checkout?ref=${reference}&retiro=${encodeURIComponent(pickup)}&total=${total}`);
   }
 
@@ -99,14 +111,18 @@ export async function startCheckout(_prev: CheckoutState, formData: FormData): P
   try {
     const preference = await new Preference(new MercadoPagoConfig({ accessToken })).create({
       body: {
-        items: lines.map(({ product, size, quantity }) => ({
-          id: `${product.id}-${size.id}`,
-          title: lineLabel(product.name, size),
-          quantity,
-          unit_price: size.price,
-          currency_id: "ARS",
-          picture_url: product.image ?? undefined,
-        })),
+        items: [
+          ...lines.map(({ product, size, quantity, flavors }) => ({
+            id: `${product.id}-${size.id}`,
+            title: lineLabel(product.name, size),
+            description: flavors.join(", ") || undefined,
+            quantity,
+            unit_price: size.price,
+            currency_id: "ARS",
+            picture_url: product.image ?? undefined,
+          })),
+          ...(fee ? [{ id: "envio", title: "Envío a domicilio", quantity: 1, unit_price: fee, currency_id: "ARS" }] : []),
+        ],
         payer: { name },
         external_reference: reference,
         statement_descriptor: shop.name.toUpperCase().slice(0, 22),
@@ -119,7 +135,16 @@ export async function startCheckout(_prev: CheckoutState, formData: FormData): P
         auto_return: siteUrl.startsWith("https://") ? "approved" : undefined,
         expires: true,
         expiration_date_to: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-        metadata: { pickup, location, customer_name: name, customer_phone: phone, notes, store: shop.name },
+        metadata: {
+          pickup,
+          location,
+          delivery_address: delivering ? address : undefined,
+          flavors: lines.filter((l) => l.flavors.length).map((l) => `${lineLabel(l.product.name, l.size)}: ${l.flavors.join(", ")}`),
+          customer_name: name,
+          customer_phone: phone,
+          notes,
+          store: shop.name,
+        },
       },
     });
     checkoutUrl = preference.init_point;

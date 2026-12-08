@@ -62,7 +62,8 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
       o.name.toLowerCase().includes(search) ||
       o.ref.toLowerCase().includes(search) ||
       o.location?.toLowerCase().includes(search) ||
-      o.items.some((i) => i.label.toLowerCase().includes(search));
+      o.delivery?.address.toLowerCase().includes(search) ||
+      o.items.some((i) => i.label.toLowerCase().includes(search) || i.flavors?.some((f) => f.toLowerCase().includes(search)));
 
     const list = orders
       .filter((o) => o !== fresh && inFilter(o, filter) && matches(o) && (dateFilter === null || startOfArDay(o.pickup) === dateFilter))
@@ -99,7 +100,7 @@ export function OrdersBoard({ highlight }: { highlight: string | null }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">Pedidos</h1>
-          <p className="text-sm text-muted">{shop.orders.title} para retirar en el local.</p>
+          <p className="text-sm text-muted">{shop.delivery ? "Pedidos con delivery y para retirar." : `${shop.orders.title} para retirar en el local.`}</p>
         </div>
         <dl className="flex gap-2 text-sm">
           {isConsulta ? <Stat label="Consultas" value={view?.stats.consultas} warn /> : null}
@@ -384,14 +385,14 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
   return (
     <article
       className={`rounded-3xl bg-paper p-4 ring-1 ring-line transition-opacity sm:p-5 ${done || order.status === "cancelado" ? "opacity-60" : ""}`}
-      aria-label={`Pedido de ${order.name}, retiro ${formatTime(order.pickup)} hs`}
+      aria-label={`Pedido de ${order.name}, ${order.delivery ? "entrega" : "retiro"} ${formatTime(order.pickup)} hs`}
     >
       {/* When, and where the order stands */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-baseline gap-1.5 rounded-xl bg-cream px-2.5 py-1">
             <span className="text-base font-semibold tabular-nums">{formatTime(order.pickup)}</span>
-            <span className="text-xs text-muted">retiro</span>
+            <span className="text-xs text-muted">{order.delivery ? "entrega" : "retiro"}</span>
           </span>
           {chip ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${chip.tone}`}>{chip.label}</span> : null}
           {order.modified ? <span className="rounded-full bg-blush px-2.5 py-1 text-xs font-semibold text-brand-ink">Modificado</span> : null}
@@ -403,12 +404,22 @@ function OrderCard({ order, now }: { order: Order; now: number }) {
       {/* Who and what */}
       <h3 className="mt-3 text-lg leading-snug font-semibold">{order.name}</h3>
       <ul className="mt-1.5 space-y-0.5 text-[15px] leading-snug">
-        {order.items.map((item) => (
-          <li key={`${item.productId}-${item.sizeId}`}>
+        {order.items.map((item, i) => (
+          <li key={i}>
             <span className="font-semibold tabular-nums">{item.quantity} ×</span> {item.label}
+            {/* Staff must not miss it when filling the tub. */}
+            {/sin tacc/i.test(item.label) ? <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-xs font-semibold text-warn-ink">Sin TACC</span> : null}
+            {item.flavors?.length ? <span className="block text-sm text-muted">{item.flavors.join(", ")}</span> : null}
           </li>
         ))}
       </ul>
+      {order.delivery ? (
+        <p className="mt-2 flex items-start gap-1 text-sm font-medium text-brand-ink">
+          <PinIcon width={14} height={14} className="mt-0.5 shrink-0" /> Delivery a {order.delivery.address}
+        </p>
+      ) : shop.delivery ? (
+        <p className="mt-2 text-sm font-medium text-muted">Retira en el local</p>
+      ) : null}
       {order.location ? (
         <p className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-ink">
           <PinIcon width={14} height={14} /> Retira en {order.location}

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
+import { FlavorPicker } from "@/components/takeaway/flavor-picker";
 import { AnimatePresence, m } from "motion/react";
 import { Field } from "@base-ui/react/field";
 import { Fieldset } from "@base-ui/react/fieldset";
@@ -10,7 +11,7 @@ import { Input } from "@base-ui/react/input";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useCart, type ResolvedLine } from "@/components/cart/cart-provider";
-import { Drawer, SidePanel } from "@/components/ui/drawer";
+import { Drawer, SidePanel, TallSheet } from "@/components/ui/drawer";
 import { Calendar } from "@/components/ui/calendar";
 import { QuantityField } from "@/components/ui/quantity-field";
 import { BagIcon, CalendarIcon, CloseIcon, PinIcon, WhatsappIcon } from "@/components/icons";
@@ -57,14 +58,16 @@ function EmptyCart({ onBrowse }: { onBrowse: () => void }) {
         Todavía no elegiste {noun.g("ninguna", "ningún")} {noun.one}
       </p>
       <p className="text-sm text-muted">
-        Encargá tu {noun.one} {noun.g("favorita", "favorito")} y {noun.g("retirala", "retiralo")} en el local.
+        {shop.delivery
+          ? "Elegí lo que quieras y recibilo en casa o retiralo en el local."
+          : `Encargá tu ${noun.one} ${noun.g("favorita", "favorito")} y ${noun.g("retirala", "retiralo")} en el local.`}
       </p>
       <Link
         href="/take-away"
         onClick={onBrowse}
         className="mt-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-cream hover:bg-brand-ink"
       >
-        Ver {noun.other} por encargo
+        Ver {noun.other}{shop.delivery ? "" : " por encargo"}
       </Link>
     </div>
   );
@@ -74,8 +77,12 @@ function CartContents() {
   const { state, meta } = useCart();
   const [formState, formAction, pending] = useActionState(startCheckout, null);
   const items = JSON.stringify(
-    state.lines.map(({ productId, sizeId, quantity }) => ({ productId, sizeId, quantity })),
+    state.lines.map(({ productId, sizeId, quantity, flavors }) => ({ productId, sizeId, quantity, flavors })),
   );
+  const [fulfillment, setFulfillment] = useState<Fulfillment>(shop.delivery ? "delivery" : "retiro");
+  const delivering = fulfillment === "delivery";
+  const fee = delivering ? (shop.delivery?.fee ?? 0) : 0;
+  const total = meta.total + fee;
   const errors = formState?.fieldErrors ?? {};
 
   return (
@@ -92,13 +99,15 @@ function CartContents() {
           phone: field("phone"),
           notes: field("notes"),
           location: field("location"),
-          total: meta.total,
+          delivery: delivering ? { address: field("address"), fee } : undefined,
+          total,
           items: state.lines.map((l) => ({
             productId: l.productId,
             sizeId: l.sizeId,
             label: lineLabel(l.product.name, l.size),
             quantity: l.quantity,
             unitPrice: l.size.price,
+            flavors: l.flavors,
           })),
         });
       }}
@@ -113,11 +122,28 @@ function CartContents() {
           </AnimatePresence>
         </ul>
 
-        {hasBranches ? <LocationPicker error={errors.location} /> : null}
-        <PickupPicker error={errors.pickup} />
+        {shop.delivery ? <FulfillmentPicker value={fulfillment} onChange={setFulfillment} fee={shop.delivery.fee} /> : null}
+        {delivering ? (
+          <div className="mt-4">
+            <TextField label="Dirección de entrega" error={errors.address}>
+              <Input
+                name="address"
+                autoComplete="street-address"
+                required
+                maxLength={120}
+                defaultValue={formState?.values?.address}
+                placeholder="Ej: Roca 350, piso 2 B…"
+                className={control}
+              />
+            </TextField>
+          </div>
+        ) : hasBranches ? (
+          <LocationPicker error={errors.location} />
+        ) : null}
+        <PickupPicker error={errors.pickup} delivering={delivering} />
 
         <Fieldset.Root className="mt-6 min-w-0 space-y-3">
-          <Fieldset.Legend className="mb-2 font-semibold">¿Quién retira?</Fieldset.Legend>
+          <Fieldset.Legend className="mb-2 font-semibold">{delivering ? "¿Quién recibe?" : "¿Quién retira?"}</Fieldset.Legend>
           <TextField label="Nombre y apellido" error={errors.name}>
             <Input
               name="name"
@@ -163,8 +189,10 @@ function CartContents() {
           ) : null}
         </div>
         <div className="mb-3 flex items-baseline justify-between">
-          <span className="text-muted">Total</span>
-          <span className="font-display text-2xl font-semibold tabular-nums">{formatPrice(meta.total)}</span>
+          <span className="text-muted">
+            Total{fee ? <span className="text-sm"> · incluye envío {formatPrice(fee)}</span> : null}
+          </span>
+          <span className="font-display text-2xl font-semibold tabular-nums">{formatPrice(total)}</span>
         </div>
         {paysOnline ? (
           <>
@@ -198,9 +226,39 @@ function CartContents() {
   );
 }
 
+type Fulfillment = "delivery" | "retiro";
+
+const FULFILLMENTS: { value: Fulfillment; label: string }[] = [
+  { value: "delivery", label: "Delivery" },
+  { value: "retiro", label: "Retiro en el local" },
+];
+
+function FulfillmentPicker({ value, onChange, fee }: { value: Fulfillment; onChange: (value: Fulfillment) => void; fee: number }) {
+  return (
+    <Fieldset.Root className="mt-6 min-w-0">
+      <Fieldset.Legend className="mb-2 font-semibold">¿Cómo lo querés?</Fieldset.Legend>
+      <RadioGroup name="fulfillment" value={value} onValueChange={(next: Fulfillment) => onChange(next)} className="grid grid-cols-2 gap-2">
+        {FULFILLMENTS.map((option) => (
+          <Radio.Root
+            key={option.value}
+            value={option.value}
+            data-fulfillment={option.value}
+            className="flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-2xl bg-paper px-2 text-center ring-1 ring-line outline-none select-none [touch-action:manipulation] focus-visible:ring-2 focus-visible:ring-brand data-checked:bg-blush data-checked:ring-brand"
+          >
+            <span className="text-sm font-semibold">{option.label}</span>
+            <span className="text-xs text-muted tabular-nums">{option.value === "delivery" ? formatPrice(fee) : "Sin cargo"}</span>
+          </Radio.Root>
+        ))}
+      </RadioGroup>
+    </Fieldset.Root>
+  );
+}
+
 function CartRow({ line }: { line: ResolvedLine }) {
   const { actions } = useCart();
+  const [editing, setEditing] = useState(false);
   const sizeLabel = line.size.id === "unica" ? null : line.size.label;
+  const image = line.size.image ?? line.product.image;
 
   return (
     <m.li
@@ -213,12 +271,37 @@ function CartRow({ line }: { line: ResolvedLine }) {
     >
       <div className="flex gap-3 py-3">
         <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-blush">
-          {line.product.image ? <Image src={line.product.image} alt="" fill sizes="64px" className="object-cover" /> : null}
+          {image ? <Image src={image} alt="" fill sizes="64px" className="object-cover" /> : null}
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{line.product.name}</p>
+          {line.product.variantOf ? (
+            <p className="my-0.5 inline-block rounded-full bg-warn-bg px-2 py-0.5 text-xs font-semibold text-warn-ink">{line.product.variantLabel}</p>
+          ) : null}
           {sizeLabel ? (
             <p className="text-sm text-muted">{shop.orders.sizePrefix ? `${shop.orders.sizePrefix} ${sizeLabel}` : sizeLabel}</p>
+          ) : null}
+          {line.flavors?.length ? (
+            <>
+              <p className="text-sm text-muted text-pretty">{line.flavors.join(", ")}</p>
+              <button type="button" onClick={() => setEditing(true)} className="-my-1 py-2 text-sm font-semibold text-brand-ink underline">
+                Cambiar tamaño o gustos
+              </button>
+              {/* Inside the cart's panel, so Base UI stacks it as a nested drawer. */}
+              <Drawer.Root open={editing} onOpenChange={setEditing}>
+                <TallSheet>
+                  <FlavorPicker
+                    product={line.product}
+                    initial={{ productId: line.productId, sizeId: line.sizeId, flavors: line.flavors, quantity: line.quantity }}
+                    action="Guardar"
+                    onSubmit={(choice) => {
+                      setEditing(false);
+                      actions.replace(line.key, choice);
+                    }}
+                  />
+                </TallSheet>
+              </Drawer.Root>
+            </>
           ) : null}
           <div className="mt-2 flex items-center justify-between">
             {/* Going down to 0 removes the line. */}
@@ -270,7 +353,7 @@ function LocationPicker({ error }: { error?: string }) {
 
 const pickupHint = [leadTimeLabel && `Mínimo ${leadTimeLabel} de anticipación`, closedLabel].filter(Boolean).join(" · ");
 
-function PickupPicker({ error }: { error?: string }) {
+function PickupPicker({ error, delivering }: { error?: string; delivering: boolean }) {
   const now = useNow();
   const days = useMemo(() => (now ? pickupDays(now) : []), [now]);
   const [dayKey, setDayKey] = useState<string | null>(null);
@@ -283,7 +366,7 @@ function PickupPicker({ error }: { error?: string }) {
   return (
     <Fieldset.Root className="mt-6 min-w-0">
       <Fieldset.Legend className="mb-1 flex items-center gap-2 font-semibold">
-        <CalendarIcon /> ¿Cuándo lo retirás?
+        <CalendarIcon /> {delivering ? "¿Cuándo te lo llevamos?" : "¿Cuándo lo retirás?"}
       </Fieldset.Legend>
       {pickupHint ? <p className="mb-3 text-sm text-muted">{pickupHint}.</p> : null}
 
@@ -309,7 +392,7 @@ function PickupPicker({ error }: { error?: string }) {
           {/* Submitted as "pickup" through the group's hidden input. */}
           <RadioGroup
             name="pickup"
-            aria-label="Horario de retiro"
+            aria-label={delivering ? "Horario de entrega" : "Horario de retiro"}
             value={selected?.value ?? ""}
             onValueChange={(value: string) => setSlot(value)}
             className="mt-3 grid grid-cols-4 gap-2"

@@ -78,7 +78,11 @@ export function SimulatedCheckout({
               {order.items.map((i) => `${i.quantity} × ${i.label}`).join(", ")}
             </p>
           ) : null}
-          {pickup ? <p className="mt-2 text-xs text-[#666]">Retiro: {formatPickup(Date.parse(pickup))}</p> : null}
+          {pickup ? (
+            <p className="mt-2 text-xs text-[#666]">
+              {order?.delivery ? "Entrega" : "Retiro"}: {formatPickup(Date.parse(pickup))}
+            </p>
+          ) : null}
         </section>
 
         <Fieldset.Root className="rounded-lg bg-white shadow-sm">

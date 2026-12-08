@@ -6,11 +6,12 @@ import { AnimatePresence, m } from "motion/react";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useCart } from "@/components/cart/cart-provider";
-import { BottomSheet, Drawer } from "@/components/ui/drawer";
+import { FlavorPicker, type FlavorChoice } from "@/components/takeaway/flavor-picker";
+import { BottomSheet, Drawer, TallSheet } from "@/components/ui/drawer";
 import { QuantityField } from "@/components/ui/quantity-field";
 import { BagIcon, CheckIcon, CloseIcon, PlusIcon } from "@/components/icons";
 import { flyToCart } from "@/lib/fly-to-cart";
-import { formatPrice, type Product } from "@/lib/menu";
+import { findTakeawayProduct, formatPrice, type Product, type Size } from "@/lib/menu";
 import { noun, shop, shortName } from "@/lib/shop";
 
 const sizeNotes = shop.orders.sizeNotes ?? {};
@@ -18,27 +19,54 @@ const one = noun.g("una", "uno");
 
 type Section = { slug: string; name: string; products: Product[] };
 
+// A product with flavours is listed once per size ("Helado 1 kg"), so the price is in sight before opening it.
+type Card = { key: string; product: Product; size: Size | null };
+
+const cardsOf = (products: Product[]): Card[] =>
+  products.flatMap<Card>((product) =>
+    product.variantOf
+      ? []
+      : product.flavorList
+      ? product.sizes.map((size) => ({ key: `${product.id}-${size.id}`, product, size }))
+      : [{ key: String(product.id), product, size: null }],
+  );
+
 /** The order catalog: one grid, or a titled grid per category when there are several. */
 export function CakeCatalog({ sections }: { sections: Section[] }) {
   const titled = sections.length > 1;
   // `detail` outlives `open` so the drawer keeps its content during the exit animation.
   const [detail, setDetail] = useState<Product | null>(null);
   const [open, setOpen] = useState(false);
+  // The ice cream being put together: the product and the size tapped in the menu.
+  const [flavored, setFlavored] = useState<{ product: Product; sizeId: string } | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [added, setAdded] = useState<string | null>(null);
   const addedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { actions, meta } = useCart();
 
-  const select = (cake: Product) => {
-    setDetail(cake);
+  const select = ({ product, size }: Card) => {
+    if (size) {
+      setFlavored({ product, sizeId: size.id });
+      setPickerOpen(true);
+      return;
+    }
+    setDetail(product);
     setOpen(true);
+  };
+
+  const addFlavored = ({ productId, sizeId, flavors, quantity }: FlavorChoice) => {
+    setPickerOpen(false);
+    actions.add(productId, sizeId, quantity, flavors);
+    confirmAdded(findTakeawayProduct(productId)!.name);
   };
 
   // The card's + adds a product with a single option right away (one unit). With several sizes it opens the detail
   // instead, so the customer sees and picks the size rather than getting one added without knowing which.
   // The photo flies to the cart first, so the badge counts it as it lands.
-  const quickAdd = async (cake: Product, photo: Element | null | undefined) => {
-    if (cake.sizes.length > 1) {
-      select(cake);
+  const quickAdd = async (card: Card, photo: Element | null | undefined) => {
+    const cake = card.product;
+    if (card.size || cake.sizes.length > 1) {
+      select(card);
       return;
     }
     await flyToCart(photo);
@@ -66,10 +94,21 @@ export function CakeCatalog({ sections }: { sections: Section[] }) {
               {section.name}
             </h2>
           ) : null}
+          {section.products.map((p) =>
+            p.sectionNote ? (
+              <p key={p.id} className="-mt-3 mb-5 text-sm text-muted">
+                {p.sectionNote}
+              </p>
+            ) : null,
+          )}
           <ul className="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3 xl:grid-cols-4">
-            {section.products.map((cake, i) => (
+            {cardsOf(section.products).map((card, i) => {
+              const { product: cake, size } = card;
+              const name = size ? `${cake.name} ${size.label}` : shortName(cake.name);
+              const image = size?.image ?? cake.image;
+              return (
               <m.li
-                key={cake.id}
+                key={card.key}
                 className="[overflow-anchor:none]"
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
@@ -83,12 +122,12 @@ export function CakeCatalog({ sections }: { sections: Section[] }) {
               >
                 {/* Two sibling buttons, as buttons can't nest: the card opens the detail, the + adds right away (or opens the detail when there are sizes to pick). */}
                 <div className="group relative">
-                  <button type="button" onClick={() => select(cake)} className="block w-full text-left">
+                  <button type="button" data-card={card.key} onClick={() => select(card)} className="block w-full text-left">
                     <div data-fly-photo className="relative aspect-square overflow-hidden rounded-3xl bg-blush">
-                      {cake.image ? (
+                      {image ? (
                         <Image
-                          src={cake.image}
-                          alt={cake.name}
+                          src={image}
+                          alt={name}
                           fill
                           sizes="(min-width: 1280px) 25vw, (min-width: 1024px) 33vw, 50vw"
                           // The first row is on screen right away: don't wait for the lazy-load check.
@@ -97,17 +136,17 @@ export function CakeCatalog({ sections }: { sections: Section[] }) {
                         />
                       ) : null}
                     </div>
-                    <h3 className="mt-3 font-semibold text-balance">{shortName(cake.name)}</h3>
+                    <h3 className="mt-3 font-semibold text-balance">{name}</h3>
                     <p className="text-sm text-muted tabular-nums">
-                      {cake.sizes.length > 1 ? "Desde " : ""}
-                      {formatPrice(cake.price)}
+                      {!size && cake.sizes.length > 1 ? "Desde " : ""}
+                      {formatPrice(size?.price ?? cake.price)}
                     </p>
                   </button>
                   <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
                     <button
                       type="button"
-                      onClick={(e) => quickAdd(cake, e.currentTarget.closest("li")?.querySelector("[data-fly-photo]"))}
-                      aria-label={`Agregar ${cake.name} al pedido`}
+                      onClick={(e) => quickAdd(card, e.currentTarget.closest("li")?.querySelector("[data-fly-photo]"))}
+                      aria-label={size ? `Elegir gustos de ${name}` : `Agregar ${cake.name} al pedido`}
                       className="pointer-events-auto absolute right-3 bottom-3 grid size-10 place-items-center rounded-full bg-paper/95 text-ink shadow-md transition-[transform,background-color,color] hover:scale-110 hover:bg-brand hover:text-white active:scale-95"
                     >
                       <PlusIcon />
@@ -115,7 +154,8 @@ export function CakeCatalog({ sections }: { sections: Section[] }) {
                   </div>
                 </div>
               </m.li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       ))}
@@ -138,6 +178,20 @@ export function CakeCatalog({ sections }: { sections: Section[] }) {
             />
           ) : null}
         </BottomSheet>
+      </Drawer.Root>
+
+      <Drawer.Root open={pickerOpen} onOpenChange={setPickerOpen}>
+        <TallSheet>
+          {flavored ? (
+            <FlavorPicker
+              key={`${flavored.product.id}-${flavored.sizeId}`}
+              product={flavored.product}
+              initial={{ productId: flavored.product.id, sizeId: flavored.sizeId, flavors: [], quantity: 1 }}
+              action="Agregar"
+              onSubmit={addFlavored}
+            />
+          ) : null}
+        </TallSheet>
       </Drawer.Root>
 
       <AnimatePresence>

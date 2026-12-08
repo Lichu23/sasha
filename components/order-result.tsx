@@ -16,7 +16,7 @@ import { slug } from "@/shops/current";
 
 export type OrderStatus = "approved" | "demo" | "pending" | "rejected" | "whatsapp";
 
-const scheduled = `Recibimos tu pago. Ya estamos agendando tu ${noun.one}.`;
+const scheduled = shop.delivery ? "Recibimos tu pago. Ya estamos preparando tu pedido." : `Recibimos tu pago. Ya estamos agendando tu ${noun.one}.`;
 
 const COPY = {
   approved: { title: "¡Pedido confirmado!", text: scheduled },
@@ -98,6 +98,8 @@ export function OrderResult({
 
   // The branch chosen in the cart; a single-place shop always has just the one.
   const place = locations.find((l) => l.name === order?.location) ?? locations[0];
+  const delivery = live?.delivery ?? order?.delivery;
+  const withFlavors = (i: { label: string; flavors?: string[] }) => (i.flavors?.length ? `${i.label}: ${i.flavors.join(", ")}` : i.label);
   const extraItems = items.length - MAX_LISTED_ITEMS;
   // A consulta sends the whole order, as asked (the shop may change it later); paid orders only a note with the receipt.
   const message = (
@@ -113,10 +115,10 @@ export function OrderResult({
         ]
       : [
           `${greeting} Hice un pedido online${reference ? ` (${reference})` : ""}.`,
-          ...items.map((i) => `• ${i.quantity} × ${i.label}`),
-          pickup ? `Retiro: ${formatPickup(pickup)}` : "",
-          place.name ? `Retiro en: ${locationLabel(place)}` : "",
-          order?.name ? `Retira: ${order.name}` : "",
+          ...items.map((i) => `• ${i.quantity} × ${withFlavors(i)}`),
+          pickup ? `${delivery ? "Entrega" : "Retiro"}: ${formatPickup(pickup)}` : "",
+          delivery ? `Enviar a: ${delivery.address}` : place.name ? `Retiro en: ${locationLabel(place)}` : "",
+          order?.name ? `${delivery ? "Recibe" : "Retira"}: ${order.name}` : "",
         ]
   )
     .filter(Boolean)
@@ -138,6 +140,7 @@ export function OrderResult({
       phone: order.phone ?? "",
       notes: order.notes ?? "",
       location: order.location || undefined,
+      delivery: order.delivery,
       items: order.items,
       total: order.total,
       payment: confirmed ? "pagado" : "pendiente",
@@ -213,9 +216,12 @@ export function OrderResult({
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Productos</dt>
                 <dd className="min-w-0 text-right">
-                  {items.slice(0, MAX_LISTED_ITEMS).map((item) => (
-                    <span key={item.label} className="block truncate">
-                      {item.quantity} × {item.label}
+                  {items.slice(0, MAX_LISTED_ITEMS).map((item, i) => (
+                    <span key={i} className="block">
+                      <span className="block truncate">
+                        {item.quantity} × {item.label}
+                      </span>
+                      {item.flavors?.length ? <span className="block text-xs text-muted">{item.flavors.join(", ")}</span> : null}
                     </span>
                   ))}
                   {extraItems > 0 ? <span className="block text-muted">y {extraItems} más</span> : null}
@@ -238,7 +244,7 @@ export function OrderResult({
               </div>
             ) : null}
             <div className="flex items-start gap-2 border-t border-line pt-3">
-              <dt className="sr-only">Retiro</dt>
+              <dt className="sr-only">{delivery ? "Entrega" : "Retiro"}</dt>
               <ClockIcon width={18} height={18} className="mt-px shrink-0 text-brand" />
               <dd>
                 {shownPickup ? (
@@ -249,9 +255,9 @@ export function OrderResult({
               </dd>
             </div>
             <div className="flex items-start gap-2">
-              <dt className="sr-only">Lugar de retiro</dt>
+              <dt className="sr-only">{delivery ? "Dirección de entrega" : "Lugar de retiro"}</dt>
               <PinIcon width={18} height={18} className="mt-px shrink-0 text-brand" />
-              <dd>{place.name ? locationLabel(place) : shop.address}</dd>
+              <dd>{delivery ? `Delivery a ${delivery.address}` : place.name ? locationLabel(place) : shop.address}</dd>
             </div>
           </m.dl>
         ) : null}

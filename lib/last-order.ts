@@ -11,6 +11,7 @@ export type LastOrderItem = {
   label: string;
   quantity: number;
   unitPrice: number;
+  flavors?: string[];
 };
 
 export type LastOrder = {
@@ -19,6 +20,8 @@ export type LastOrder = {
   notes: string;
   /** Branch name, for shops with several pickup points. */
   location?: string;
+  /** Set when it is delivered instead of picked up; the fee is part of the total. */
+  delivery?: { address: string; fee: number };
   total: number;
   items: LastOrderItem[];
 };

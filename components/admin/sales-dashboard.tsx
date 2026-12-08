@@ -8,7 +8,7 @@ import { formatPrice } from "@/lib/menu";
 import { useOrders } from "@/lib/orders";
 import { toAr } from "@/lib/pickup";
 import { useNow } from "@/lib/use-now";
-import { closedLabel, isConsulta, noun, paysOnline, shortName, weekSchedule } from "@/lib/shop";
+import { closedLabel, isConsulta, noun, paysOnline, shop, shortName, weekSchedule } from "@/lib/shop";
 
 const PERIODS = [
   { value: 7, label: "Últimos 7 días" },
@@ -100,16 +100,16 @@ export function SalesDashboard() {
       {/* Today: independent of the period filter below. */}
       <section aria-label="Hoy" className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="min-w-0 rounded-3xl bg-ink p-5 text-cream">
-          <p className="text-sm text-cream/70">Retiros de hoy</p>
+          <p className="text-sm text-cream/70">{shop.delivery ? "Pedidos de hoy" : "Retiros de hoy"}</p>
           <p className="mt-1 text-4xl font-semibold">{data ? data.todayPickups.length : "–"}</p>
           <p className="mt-1 truncate text-sm text-cream/70">
             {data?.todayPickups.length
               ? data.todayPickups.map((o) => `${formatTime(o.pickup)} ${o.name.split(" ")[0]}`).join(" · ")
-              : "Sin retiros pendientes para hoy"}
+              : shop.delivery ? "Sin pedidos pendientes para hoy" : "Sin retiros pendientes para hoy"}
           </p>
         </div>
         <div className="min-w-0 rounded-3xl bg-paper p-5 ring-1 ring-line">
-          <p className="text-sm text-muted">Próximo retiro</p>
+          <p className="text-sm text-muted">{shop.delivery ? "Próxima entrega o retiro" : "Próximo retiro"}</p>
           {data?.next ? (
             <>
               <p className="mt-1 text-2xl font-semibold">
