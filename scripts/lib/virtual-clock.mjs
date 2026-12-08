@@ -1,10 +1,10 @@
 // The virtual clock shared by the demo recorders (record-demo.mjs, record-whatsapp-demo.mjs).
 // Runs inside the page (page.evaluateOnNewDocument), so it must not reference anything outside itself.
 
-export function installClock() {
+export function installClock(offsetMs = 0) {
   if (window.__vt) return;
   const R = { raf: window.requestAnimationFrame.bind(window), setTimeout: window.setTimeout.bind(window), Date };
-  const base = R.Date.now();
+  const base = R.Date.now() + (offsetMs || 0); // record "later today", e.g. within the shop's hours
   let now = 0, seq = 1;
   const timers = new Map();
   const rafs = new Map();
